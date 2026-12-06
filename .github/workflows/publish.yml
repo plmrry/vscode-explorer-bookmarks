@@ -22,13 +22,13 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version-file: .node-version
 
       - name: Install
-        run: npm install
+        run: npm install --global corepack && corepack enable && corepack pnpm install --frozen-lockfile
 
       - name: Publish
-        run: npm run publish -- --no-git-tag-version
+        run: corepack pnpm run publish --no-git-tag-version
         env:
           VSCE_PAT: ${{ secrets.VS_MARKETPLACE_TOKEN }}
 

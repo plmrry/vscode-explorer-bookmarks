@@ -1,19 +1,47 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
     "declaration": true,
     "declarationDir": "./ts-out",
     "declarationMap": true,
+    "esModuleInterop": true,
+    "incremental": true,
     "isolatedModules": true,
-    "lib": ["esnext"],
-    "module": "nodenext",
+    "jsx": "react-jsx",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "noErrorTruncation": true,
     "outDir": "./ts-out",
-    "rootDir": "./src",
+    "paths": {
+      "#/*": ["./src/*"]
+    },
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "sourceMap": false,
     "strict": false,
-    "target": "esnext",
+    "strictNullChecks": true,
+    "target": "ESNext",
+    "tsBuildInfoFile": "node_modules/.tsbuildinfo",
     "types": ["node"],
+    "useUnknownInCatchVariables": true,
     "verbatimModuleSyntax": false
-  }
+  },
+  "exclude": ["ts-out", "node_modules"],
+  "include": [
+    "*.ts",
+    "*.mts",
+    "**/*.js",
+    "**/*.ts",
+    "**/*.cjs",
+    "**/*.cts",
+    "**/*.mjs",
+    "**/*.mts",
+    "**/*.jsx",
+    "**/*.tsx"
+  ]
 }

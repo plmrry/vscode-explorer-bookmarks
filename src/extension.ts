@@ -1,13 +1,13 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
+import fs from "node:fs";
+import path from "node:path";
 import * as vscode from "vscode";
 
 interface BookmarkData {
-  path: string;
   icon?: string;
+  path: string;
 }
 
-type BookmarkStorage = "workspaceFile" | "preferences";
+type BookmarkStorage = "preferences" | "workspaceFile";
 
 const BOOKMARKS_FILENAME = "bookmarks.json";
 const CONFIG_SECTION = "explorerBookmarks";
@@ -19,18 +19,18 @@ class BookmarksProvider
     vscode.TreeDataProvider<BookmarkItem>,
     vscode.TreeDragAndDropController<BookmarkItem>
 {
-  private _onDidChangeTreeData: vscode.EventEmitter<void> =
-    new vscode.EventEmitter<void>();
-
-  readonly onDidChangeTreeData: vscode.Event<void> =
-    this._onDidChangeTreeData.event;
+  dragMimeTypes = ["application/vnd.code.tree.explorerBookmarks"];
 
   // Drag and drop support
   dropMimeTypes = ["application/vnd.code.tree.explorerBookmarks"];
-  dragMimeTypes = ["application/vnd.code.tree.explorerBookmarks"];
+
+  private _onDidChangeTreeData: vscode.EventEmitter<void> =
+    new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData: vscode.Event<void> =
+    this._onDidChangeTreeData.event;
 
   private bookmarks: BookmarkData[] = [];
-  private bookmarksFilePath: string | null = null;
+  private bookmarksFilePath: null | string = null;
   private storage: BookmarkStorage = "workspaceFile";
 
   constructor() {
@@ -39,11 +39,43 @@ class BookmarksProvider
     this.loadBookmarks();
   }
 
+  async addBookmark(uri: vscode.Uri): Promise<void> {
+    const filePath = uri.fsPath;
+    if (!this.bookmarks.some((b) => b.path === filePath)) {
+      this.bookmarks.push({ path: filePath });
+      await this.saveBookmarks();
+      this._onDidChangeTreeData.fire();
+    }
+  }
+
   dispose(): void {}
 
-  refresh(): void {
-    this.loadBookmarks();
-    this._onDidChangeTreeData.fire();
+  getChildren(element?: BookmarkItem): Thenable<BookmarkItem[]> {
+    if (element) {
+      // Return children of a specific element if needed
+      return Promise.resolve([]);
+    }
+
+    // Return root level items
+    return Promise.resolve(
+      this.bookmarks
+        .filter((bookmark) => {
+          // Silently filter out files/folders that don't exist
+          try {
+            return fs.existsSync(bookmark.path);
+          } catch {
+            return false;
+          }
+        })
+        .map((bookmark) => {
+          const uri = vscode.Uri.file(bookmark.path);
+          return new BookmarkItem(uri, bookmark.icon);
+        }),
+    );
+  }
+
+  getTreeItem(element: BookmarkItem): vscode.TreeItem {
+    return element;
   }
 
   async handleConfigurationChange(
@@ -72,266 +104,11 @@ class BookmarksProvider
     }
   }
 
-  getTreeItem(element: BookmarkItem): vscode.TreeItem {
-    return element;
-  }
-
-  getChildren(element?: BookmarkItem): Thenable<BookmarkItem[]> {
-    if (element) {
-      // Return children of a specific element if needed
-      return Promise.resolve([]);
-    }
-
-    // Return root level items
-    return Promise.resolve(
-      this.bookmarks
-        .filter((bookmark) => {
-          // Silently filter out files/folders that don't exist
-          try {
-            return fs.existsSync(bookmark.path);
-          } catch {
-            return false;
-          }
-        })
-        .map((bookmark) => {
-          const uri = vscode.Uri.file(bookmark.path);
-          return new BookmarkItem(uri, bookmark.icon);
-        }),
-    );
-  }
-
-  async addBookmark(uri: vscode.Uri): Promise<void> {
-    const filePath = uri.fsPath;
-    if (!this.bookmarks.some((b) => b.path === filePath)) {
-      this.bookmarks.push({ path: filePath });
-      await this.saveBookmarks();
-      this._onDidChangeTreeData.fire();
-    }
-  }
-
-  async removeBookmark(item: BookmarkItem): Promise<void> {
-    const filePath = item.uri.fsPath;
-    this.bookmarks = this.bookmarks.filter((b) => b.path !== filePath);
-    await this.saveBookmarks();
-    this._onDidChangeTreeData.fire();
-  }
-
-  async setBookmarkIcon(item: BookmarkItem, icon: string): Promise<void> {
-    const filePath = item.uri.fsPath;
-    const bookmark = this.bookmarks.find((b) => b.path === filePath);
-    if (bookmark) {
-      bookmark.icon = icon;
-      await this.saveBookmarks();
-      this._onDidChangeTreeData.fire();
-    }
-  }
-
-  private getBookmarksFilePath(): string | null {
-    const workspaceFolders = vscode.workspace.workspaceFolders;
-    if (!workspaceFolders || workspaceFolders.length === 0) {
-      return null;
-    }
-
-    const workspaceRoot = workspaceFolders[0].uri.fsPath;
-    return path.join(workspaceRoot, ".vscode", BOOKMARKS_FILENAME);
-  }
-
-  private normalizeBookmarks(value: unknown): BookmarkData[] {
-    if (!Array.isArray(value)) {
-      return [];
-    }
-
-    const normalizedBookmarks: BookmarkData[] = [];
-    for (const entry of value) {
-      if (!entry || typeof entry !== "object") {
-        continue;
-      }
-
-      const candidate = entry as { path?: unknown; icon?: unknown };
-      if (typeof candidate.path !== "string" || candidate.path.length === 0) {
-        continue;
-      }
-
-      if (candidate.icon !== undefined && typeof candidate.icon !== "string") {
-        continue;
-      }
-
-      normalizedBookmarks.push({
-        icon: typeof candidate.icon === "string" ? candidate.icon : undefined,
-        path: candidate.path,
-      });
-    }
-
-    return normalizedBookmarks;
-  }
-
-  private getStorage(): BookmarkStorage {
-    const configuredStorage = vscode.workspace
-      .getConfiguration(CONFIG_SECTION)
-      .get<unknown>(STORAGE_SETTING_KEY, "workspaceFile");
-
-    return configuredStorage === "preferences"
-      ? "preferences"
-      : "workspaceFile";
-  }
-
-  private getConfigurationKey(setting: string): string {
-    return `${CONFIG_SECTION}.${setting}`;
-  }
-
-  private isStorageConfigured(): boolean {
-    const storageInspection = vscode.workspace
-      .getConfiguration(CONFIG_SECTION)
-      .inspect<BookmarkStorage>(STORAGE_SETTING_KEY);
-
-    return Boolean(
-      storageInspection?.globalValue !== undefined ||
-        storageInspection?.workspaceValue !== undefined ||
-        storageInspection?.workspaceFolderValue !== undefined ||
-        storageInspection?.globalLanguageValue !== undefined ||
-        storageInspection?.workspaceLanguageValue !== undefined ||
-        storageInspection?.workspaceFolderLanguageValue !== undefined,
-    );
-  }
-
-  private hasWorkspaceContext(): boolean {
-    return Boolean(
-      vscode.workspace.workspaceFile ||
-        (vscode.workspace.workspaceFolders?.length ?? 0) > 0,
-    );
-  }
-
-  private loadBookmarksFromPreferences(): BookmarkData[] {
-    try {
-      const configuredBookmarks = vscode.workspace
-        .getConfiguration(CONFIG_SECTION)
-        .get<unknown>(BOOKMARKS_SETTING_KEY, []);
-      return this.normalizeBookmarks(configuredBookmarks);
-    } catch {
-      return [];
-    }
-  }
-
-  private loadBookmarksFromWorkspaceFile(): BookmarkData[] {
-    try {
-      if (!this.bookmarksFilePath) {
-        return [];
-      }
-
-      if (!fs.existsSync(this.bookmarksFilePath)) {
-        if (!this.isStorageConfigured()) {
-          const migratedBookmarks = this.loadBookmarksFromPreferences();
-          if (migratedBookmarks.length > 0) {
-            void this.saveBookmarksToWorkspaceFile(migratedBookmarks);
-          }
-
-          return migratedBookmarks;
-        }
-
-        return [];
-      }
-
-      const fileContent = fs.readFileSync(this.bookmarksFilePath, "utf-8");
-      const parsed = JSON.parse(fileContent) as unknown;
-
-      if (Array.isArray(parsed)) {
-        return this.normalizeBookmarks(parsed);
-      }
-
-      if (parsed && typeof parsed === "object") {
-        const bookmarks = (parsed as { bookmarks?: unknown }).bookmarks;
-        return this.normalizeBookmarks(bookmarks);
-      }
-
-      return [];
-    } catch (error) {
-      vscode.window.showErrorMessage(`Failed to load bookmarks: ${error}`);
-      return [];
-    }
-  }
-
-  private loadBookmarks(): void {
-    this.storage = this.getStorage();
-    this.bookmarksFilePath = this.getBookmarksFilePath();
-
-    if (this.storage === "preferences") {
-      this.bookmarks = this.loadBookmarksFromPreferences();
-      return;
-    }
-
-    this.bookmarks = this.loadBookmarksFromWorkspaceFile();
-  }
-
-  private async saveBookmarks(): Promise<void> {
-    this.storage = this.getStorage();
-    await this.writeBookmarks(this.storage, this.bookmarks);
-  }
-
-  private async writeBookmarks(
-    storage: BookmarkStorage,
-    bookmarks: BookmarkData[],
-  ): Promise<void> {
-    if (storage === "preferences") {
-      await this.saveBookmarksToPreferences(bookmarks);
-      return;
-    }
-
-    await this.saveBookmarksToWorkspaceFile(bookmarks);
-  }
-
-  private async saveBookmarksToPreferences(
-    bookmarks: BookmarkData[],
-  ): Promise<void> {
-    if (!this.hasWorkspaceContext()) {
-      vscode.window.showWarningMessage(
-        "No workspace open. Cannot save bookmarks to workspace preferences.",
-      );
-      return;
-    }
-
-    try {
-      await vscode.workspace
-        .getConfiguration(CONFIG_SECTION)
-        .update(
-          BOOKMARKS_SETTING_KEY,
-          bookmarks,
-          vscode.ConfigurationTarget.Workspace,
-        );
-    } catch (error) {
-      vscode.window.showErrorMessage(`Failed to save bookmarks: ${error}`);
-    }
-  }
-
-  private async saveBookmarksToWorkspaceFile(
-    bookmarks: BookmarkData[],
-  ): Promise<void> {
-    this.bookmarksFilePath = this.getBookmarksFilePath();
-    if (!this.bookmarksFilePath) {
-      vscode.window.showWarningMessage(
-        "No workspace folder open. Cannot save bookmarks.",
-      );
-      return;
-    }
-
-    try {
-      const bookmarksDirectory = path.dirname(this.bookmarksFilePath);
-      fs.mkdirSync(bookmarksDirectory, { recursive: true });
-
-      fs.writeFileSync(
-        this.bookmarksFilePath,
-        JSON.stringify({ bookmarks }, null, 2),
-        "utf-8",
-      );
-    } catch (error) {
-      vscode.window.showErrorMessage(`Failed to save bookmarks: ${error}`);
-    }
-  }
-
   // Drag and drop implementation
   handleDrag(
     source: BookmarkItem[],
     dataTransfer: vscode.DataTransfer,
-  ): void | Thenable<void> {
+  ): Thenable<void> | void {
     // Serialize the dragged items
     const items = source.map((item) => item.uri.fsPath);
     dataTransfer.set(
@@ -396,6 +173,235 @@ class BookmarksProvider
     // Save and refresh
     await this.saveBookmarks();
     this._onDidChangeTreeData.fire();
+  }
+
+  refresh(): void {
+    this.loadBookmarks();
+    this._onDidChangeTreeData.fire();
+  }
+
+  async removeBookmark(item: BookmarkItem): Promise<void> {
+    const filePath = item.uri.fsPath;
+    this.bookmarks = this.bookmarks.filter((b) => b.path !== filePath);
+    await this.saveBookmarks();
+    this._onDidChangeTreeData.fire();
+  }
+
+  async setBookmarkIcon(item: BookmarkItem, icon: string): Promise<void> {
+    const filePath = item.uri.fsPath;
+    const bookmark = this.bookmarks.find((b) => b.path === filePath);
+    if (bookmark) {
+      bookmark.icon = icon;
+      await this.saveBookmarks();
+      this._onDidChangeTreeData.fire();
+    }
+  }
+
+  private getBookmarksFilePath(): null | string {
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (!workspaceFolders || workspaceFolders.length === 0) {
+      return null;
+    }
+
+    const workspaceRoot = workspaceFolders[0].uri.fsPath;
+    return path.join(workspaceRoot, ".vscode", BOOKMARKS_FILENAME);
+  }
+
+  private getConfigurationKey(setting: string): string {
+    return `${CONFIG_SECTION}.${setting}`;
+  }
+
+  private getStorage(): BookmarkStorage {
+    const configuredStorage = vscode.workspace
+      .getConfiguration(CONFIG_SECTION)
+      .get<unknown>(STORAGE_SETTING_KEY, "workspaceFile");
+
+    return configuredStorage === "preferences"
+      ? "preferences"
+      : "workspaceFile";
+  }
+
+  private hasWorkspaceContext(): boolean {
+    return Boolean(
+      vscode.workspace.workspaceFile ||
+      (vscode.workspace.workspaceFolders?.length ?? 0) > 0,
+    );
+  }
+
+  private isStorageConfigured(): boolean {
+    const storageInspection = vscode.workspace
+      .getConfiguration(CONFIG_SECTION)
+      .inspect<BookmarkStorage>(STORAGE_SETTING_KEY);
+
+    return Boolean(
+      storageInspection?.globalValue !== undefined ||
+      storageInspection?.workspaceValue !== undefined ||
+      storageInspection?.workspaceFolderValue !== undefined ||
+      storageInspection?.globalLanguageValue !== undefined ||
+      storageInspection?.workspaceLanguageValue !== undefined ||
+      storageInspection?.workspaceFolderLanguageValue !== undefined,
+    );
+  }
+
+  private loadBookmarks(): void {
+    this.storage = this.getStorage();
+    this.bookmarksFilePath = this.getBookmarksFilePath();
+
+    if (this.storage === "preferences") {
+      this.bookmarks = this.loadBookmarksFromPreferences();
+      return;
+    }
+
+    this.bookmarks = this.loadBookmarksFromWorkspaceFile();
+  }
+
+  private loadBookmarksFromPreferences(): BookmarkData[] {
+    try {
+      const configuredBookmarks = vscode.workspace
+        .getConfiguration(CONFIG_SECTION)
+        .get<unknown>(BOOKMARKS_SETTING_KEY, []);
+      return this.normalizeBookmarks(configuredBookmarks);
+    } catch {
+      return [];
+    }
+  }
+
+  private loadBookmarksFromWorkspaceFile(): BookmarkData[] {
+    try {
+      if (!this.bookmarksFilePath) {
+        return [];
+      }
+
+      if (!fs.existsSync(this.bookmarksFilePath)) {
+        if (!this.isStorageConfigured()) {
+          const migratedBookmarks = this.loadBookmarksFromPreferences();
+          if (migratedBookmarks.length > 0) {
+            void this.saveBookmarksToWorkspaceFile(migratedBookmarks);
+          }
+
+          return migratedBookmarks;
+        }
+
+        return [];
+      }
+
+      const fileContent = fs.readFileSync(this.bookmarksFilePath, "utf-8");
+      const parsed = JSON.parse(fileContent) as unknown;
+
+      if (Array.isArray(parsed)) {
+        return this.normalizeBookmarks(parsed);
+      }
+
+      if (parsed && typeof parsed === "object") {
+        const bookmarks = (parsed as { bookmarks?: unknown }).bookmarks;
+        return this.normalizeBookmarks(bookmarks);
+      }
+
+      return [];
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to load bookmarks: ${String(error)}`,
+      );
+      return [];
+    }
+  }
+
+  private normalizeBookmarks(value: unknown): BookmarkData[] {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+
+    const normalizedBookmarks: BookmarkData[] = [];
+    for (const entry of value) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+
+      const candidate = entry as { icon?: unknown; path?: unknown };
+      if (typeof candidate.path !== "string" || candidate.path.length === 0) {
+        continue;
+      }
+
+      if (candidate.icon !== undefined && typeof candidate.icon !== "string") {
+        continue;
+      }
+
+      normalizedBookmarks.push({
+        icon: typeof candidate.icon === "string" ? candidate.icon : undefined,
+        path: candidate.path,
+      });
+    }
+
+    return normalizedBookmarks;
+  }
+
+  private async saveBookmarks(): Promise<void> {
+    this.storage = this.getStorage();
+    await this.writeBookmarks(this.storage, this.bookmarks);
+  }
+
+  private async saveBookmarksToPreferences(
+    bookmarks: BookmarkData[],
+  ): Promise<void> {
+    if (!this.hasWorkspaceContext()) {
+      vscode.window.showWarningMessage(
+        "No workspace open. Cannot save bookmarks to workspace preferences.",
+      );
+      return;
+    }
+
+    try {
+      await vscode.workspace
+        .getConfiguration(CONFIG_SECTION)
+        .update(
+          BOOKMARKS_SETTING_KEY,
+          bookmarks,
+          vscode.ConfigurationTarget.Workspace,
+        );
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to save bookmarks: ${String(error)}`,
+      );
+    }
+  }
+
+  private async saveBookmarksToWorkspaceFile(
+    bookmarks: BookmarkData[],
+  ): Promise<void> {
+    this.bookmarksFilePath = this.getBookmarksFilePath();
+    if (!this.bookmarksFilePath) {
+      vscode.window.showWarningMessage(
+        "No workspace folder open. Cannot save bookmarks.",
+      );
+      return;
+    }
+
+    try {
+      const bookmarksDirectory = path.dirname(this.bookmarksFilePath);
+      fs.mkdirSync(bookmarksDirectory, { recursive: true });
+
+      fs.writeFileSync(
+        this.bookmarksFilePath,
+        JSON.stringify({ bookmarks }, null, 2),
+        "utf-8",
+      );
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to save bookmarks: ${String(error)}`,
+      );
+    }
+  }
+
+  private async writeBookmarks(
+    storage: BookmarkStorage,
+    bookmarks: BookmarkData[],
+  ): Promise<void> {
+    if (storage === "preferences") {
+      await this.saveBookmarksToPreferences(bookmarks);
+      return;
+    }
+
+    await this.saveBookmarksToWorkspaceFile(bookmarks);
   }
 }
 
@@ -488,10 +494,8 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand(
-      "explorerBookmarks.refresh",
-      bookmarksProvider.refresh,
-      bookmarksProvider,
+    vscode.commands.registerCommand("explorerBookmarks.refresh", () =>
+      bookmarksProvider.refresh(),
     ),
   );
 
@@ -539,7 +543,9 @@ export function activate(context: vscode.ExtensionContext) {
             await vscode.commands.executeCommand("vscode.open", uri);
           }
         } catch (error) {
-          vscode.window.showErrorMessage(`Cannot open bookmark: ${error}`);
+          vscode.window.showErrorMessage(
+            `Cannot open bookmark: ${String(error)}`,
+          );
         }
       },
     ),

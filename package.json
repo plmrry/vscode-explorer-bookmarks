@@ -6,13 +6,12 @@
   "categories": [
     "Other"
   ],
+  "license": "CC0-1.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/plmrry/vscode-explorer-bookmarks"
   },
   "publisher": "paul-murray",
-  "main": "./ts-out/extension.js",
-  "types": "./ts-out/extension.d.ts",
   "files": [
     "bookmark-icon.png",
     "example.png",
@@ -23,14 +22,59 @@
     "ts-out",
     "tsconfig.json"
   ],
+  "type": "module",
+  "main": "./ts-out/extension.js",
+  "types": "./ts-out/extension.d.ts",
+  "imports": {
+    "#/*": "./src/*"
+  },
   "scripts": {
+    ".oxfmt": "oxfmt --write",
+    ".oxlint": "oxlint --fix --fix-dangerously",
     "biome": "biome check --write --unsafe .",
-    "precompile": "npm run biome",
-    "compile": "tsgo --build",
-    "prepackage": "npm run compile",
-    "package": "vsce package",
-    "prepublish": "npm run package",
-    "publish": "vsce publish patch"
+    "compile": "tsc -p tsconfig.build.json",
+    "format": "pnpm .oxfmt && pnpm .oxlint",
+    "package": "vsce package --no-dependencies",
+    "precompile": "pnpm run format",
+    "prepackage": "pnpm run compile",
+    "prepublish": "pnpm run package",
+    "publish": "vsce publish patch --no-dependencies"
+  },
+  "dependencies": {
+    "@comark/react": "latest",
+    "@vercel/analytics": "latest",
+    "@vercel/blob": "latest",
+    "@vercel/config": "latest",
+    "@vercel/connect": "latest",
+    "@vercel/functions": "latest",
+    "@vercel/oidc": "latest",
+    "@vercel/sandbox": "latest",
+    "@vercel/speed-insights": "latest",
+    "ai": "latest",
+    "case-anything": "latest",
+    "d3": "latest",
+    "geist": "latest",
+    "workflow": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "latest",
+    "@types/d3": "latest",
+    "@types/node": "26",
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "@types/vscode": "1.109.x",
+    "@typescript/native-preview": "latest",
+    "@vscode/vsce": "latest",
+    "eslint-plugin-perfectionist": "latest",
+    "oxfmt": "latest",
+    "oxlint": "latest",
+    "oxlint-tailwindcss": "latest",
+    "oxlint-tsgolint": "latest",
+    "portless": "latest",
+    "ts-morph": "latest",
+    "turbo": "latest",
+    "typescript": "latest"
   },
   "contributes": {
     "commands": [
@@ -134,24 +178,36 @@
       ]
     }
   },
-  "devDependencies": {
-    "@biomejs/biome": "2.4.4",
-    "@types/node": "24",
-    "@types/vscode": "^1.109",
-    "@typescript/native-preview": "^7.0.0-dev.20260324.1",
-    "@vscode/vsce": "latest"
+  "icon": "bookmark-icon.png",
+  "devEngines": {
+    "cpu": {
+      "name": "arm64"
+    },
+    "os": {
+      "name": "darwin",
+      "version": "27.x",
+      "onFail": "ignore"
+    },
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.x",
+      "onFail": "warn"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0",
+      "onFail": "warn"
+    }
   },
-  "packageManager": "npm@11.11.0+sha512.f36811c4aae1fde639527368ae44c571d050006a608d67a191f195a801a52637a312d259186254aa3a3799b05335b7390539cf28656d18f0591a1125ba35f973",
   "engines": {
-    "node": "24.x",
+    "node": "26.14.0",
     "vscode": "^1.109.5"
   },
-  "icon": "bookmark-icon.png",
+  "packageManager": "pnpm@12.26.0",
   "pricing": "Free",
   "vsce": {
     "out": "vsix-file",
     "githubBranch": "main",
     "noDependencies": true
-  },
-  "license": "CC0-1.0"
+  }
 }
