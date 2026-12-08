@@ -66,6 +66,7 @@
     "@types/vscode": "1.109.x",
     "@typescript/native-preview": "latest",
     "@vscode/vsce": "latest",
+    "eslint-plugin-better-tailwindcss": "latest",
     "eslint-plugin-perfectionist": "latest",
     "oxfmt": "latest",
     "oxlint": "latest",
@@ -73,7 +74,7 @@
     "oxlint-tsgolint": "latest",
     "portless": "latest",
     "ts-morph": "latest",
-    "turbo": "latest",
+    "turbo": "2.11.14",
     "typescript": "latest"
   },
   "contributes": {
@@ -195,12 +196,12 @@
     },
     "runtime": {
       "name": "node",
-      "version": "26.14.0",
+      "version": "26.x",
       "onFail": "warn"
     }
   },
   "engines": {
-    "node": "26.14.0",
+    "node": "26.x",
     "vscode": "^1.109.5"
   },
   "packageManager": "pnpm@12.26.0",
